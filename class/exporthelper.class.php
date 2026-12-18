@@ -5,9 +5,25 @@ class ExporthelperClass
     // Whitelist of fields to export/print
     private $printFields;
     
-    public function __construct($printFields) 
+    public function __construct($printFields)
     {
         $this->printFields= $printFields;
+    }
+
+    /**
+     * Value of a field of a data row as trimmed string, '' when the field is missing or NULL
+     *
+     * @param  object $dataRow   Row from fetch_object()
+     * @param  string $fieldName Field name
+     * @return string
+     */
+    private static function fieldValue($dataRow, $fieldName)
+    {
+        $fieldName= trim($fieldName);
+        if ($fieldName === '' || !isset($dataRow->$fieldName)) {
+            return '';
+        }
+        return trim((string) $dataRow->$fieldName);
     }
     
     public function processHeader($headerFields)
@@ -20,7 +36,7 @@ class ExporthelperClass
             {
                 if (strpos($pField, ":"))
                 {
-                    $labelName= substr($pField, strpos($pField, ":")+1);
+                    $labelName= trim(substr($pField, strpos($pField, ":")+1));
                     array_push($retVal, $labelName);
                 }
                 else
@@ -59,8 +75,8 @@ class ExporthelperClass
                         $myVal= "";
                         foreach( $parts as $p)
                         {
-                            $newVal= $dataRow->$p;
-                            if (isset($newVal))
+                            $newVal= self::fieldValue($dataRow, $p);
+                            if (strlen($newVal) > 0)
                             {
                                 if (strlen($myVal) > 0)
                                 {
@@ -80,7 +96,7 @@ class ExporthelperClass
                     }
                     else
                     {
-                        $myVal= trim($dataRow->$fieldList);
+                        $myVal= self::fieldValue($dataRow, $fieldList);
                         if (strlen($myVal) > 0)
                         {
                             array_push($retVal, $myVal);
@@ -89,7 +105,7 @@ class ExporthelperClass
                 }
                 else
                 {
-                    $myVal= trim($dataRow->$pField);
+                    $myVal= self::fieldValue($dataRow, $pField);
                     if (strlen($myVal) > 0)
                     {
                         array_push($retVal, $myVal);

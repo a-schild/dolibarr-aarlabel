@@ -33,8 +33,7 @@ global $langs, $user;
 // Libraries
 require_once DOL_DOCUMENT_ROOT . "/core/lib/admin.lib.php";
 require_once '../lib/aarlabel.lib.php';
-
-require __DIR__ . '/../vendor/autoload.php';
+require_once DOL_DOCUMENT_ROOT . "/core/lib/parsemd.lib.php";
 
 //require_once "../class/myclass.class.php";
 // Translations
@@ -46,7 +45,7 @@ if (! $user->admin) {
 }
 
 // Parameters
-$action = GETPOST('action', 'alpha');
+$action = GETPOST('action', 'aZ09');
 
 /*
  * Actions
@@ -61,14 +60,14 @@ llxHeader('', $langs->trans($page_name));
 // Subheader
 $linkback = '<a href="' . DOL_URL_ROOT . '/admin/modules.php">'
 	. $langs->trans("BackToModuleList") . '</a>';
-print_fiche_titre($langs->trans($page_name), $linkback);
+print load_fiche_titre($langs->trans($page_name), $linkback);
 
 // Configuration header
 $head = aarlabelAdminPrepareHead();
-dol_fiche_head(
+print dol_get_fiche_head(
 	$head,
 	'about',
-	$langs->trans("Module10000Name"),
+	$langs->trans("Module112000Name"),
 	0,
 	'aarlabel@aarlabel'
 );
@@ -78,8 +77,11 @@ echo $langs->trans("AarlabelAboutPage");
 
 echo '<br>';
 
-$buffer = file_get_contents(dol_buildpath('/aarlabel/README.md', 0));
-echo Parsedown::instance()->text($buffer);
+$buffer = @file_get_contents(dol_buildpath('/aarlabel/README.md', 0));
+if ($buffer !== false) {
+	// Parsedown bundled with Dolibarr (includes/parsedown), images of the README are in doc/
+	echo dolMd2Html($buffer, 'parsedown', array('doc/' => dol_buildpath('/aarlabel/doc/', 1)));
+}
 
 /*
 echo '<br>',
@@ -91,5 +93,5 @@ echo '<br>',
 
 
 // Page end
-dol_fiche_end();
+print dol_get_fiche_end();
 llxFooter();

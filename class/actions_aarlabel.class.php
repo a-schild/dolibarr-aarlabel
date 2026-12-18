@@ -27,10 +27,15 @@
  * Class ActionsAarlabel
  */
 require_once DOL_DOCUMENT_ROOT . "/core/lib/admin.lib.php";
+dol_include_once('/aarlabel/lib/aarlabel.lib.php');
+
 class ActionsAarlabel
 {
-        private $MAX_AARLABELS_FORMATS= 7;
-        
+	/**
+	 * @var DoliDB Database handler (passed by HookManager in Dolibarr >= 16)
+	 */
+	public $db;
+
 	/**
 	 * @var array Hook results. Propagated to $hookmanager->resArray for later reuse
 	 */
@@ -42,102 +47,92 @@ class ActionsAarlabel
 	public $resprints;
 
 	/**
+	 * @var string Error message (reset by HookManager before each call)
+	 */
+	public $error = '';
+
+	/**
 	 * @var array Errors
 	 */
 	public $errors = array();
 
 	/**
-	 * Constructor
+	 * @var array Warnings (reset by HookManager before each call in Dolibarr >= 18)
 	 */
-	public function __construct()
+	public $warnings = array();
+
+	/**
+	 * Constructor
+	 *
+	 * @param	DoliDB	$db		Database handler
+	 */
+	public function __construct($db = null)
 	{
+		$this->db = $db;
 	}
 
 	/**
-	 * Overloading the doActions function : replacing the parent's function with the one below
+	 * Print the export buttons below lists (printFieldListFooter hook)
 	 *
-	 * @param   array()         $parameters     Hook metadatas (context, etc...)
-	 * @param   CommonObject    &$object        The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...)
-	 * @param   string          &$action        Current action (if set). Generally create or edit or null
+	 * @param   array           $parameters     Hook metadatas (context, sql, ...)
+	 * @param   CommonObject    $object         The object to process
+	 * @param   string          $action         Current action (if set). Generally create or edit or null
 	 * @param   HookManager     $hookmanager    Hook manager propagated to allow calling another hook
 	 * @return  int                             < 0 on error, 0 on success, 1 to replace standard code
 	 */
 	public function printFieldListFooter($parameters, &$object, &$action, $hookmanager)
 	{
-            global $db;
-            // Access control
-            //if ($user->rights->aarlabel) 
-            {
-		$myvalue = 'test'; // A result value
-                $exportKey= uniqid("aarlabel_");
-                $_SESSION[$exportKey]= base64_encode($parameters["sql"]);
-                $urlPart1= DOL_URL_ROOT."/custom/aarlabel/lib/export.php?exportKey=".$exportKey;
-                dol_syslog("Hook in doActions called with " . var_export($object, true) . " and ". var_export($action, true) . " and ". var_export($parameters, true), LOG_WARNING);
-		echo "Export als <a href='$urlPart1&type=xlsx&context=$action' target='_blank' class='butAction'>Excel</a>";
+		global $user;
 
-                for ($i = 1; $i < $this->MAX_AARLABELS_FORMATS ; $i++)
-                {
-                    $pdfFormat= dolibarr_get_const($db, "AARLABEL_PDF_".$i."_FORMAT");
-                    if (isset($pdfFormat) && strlen($pdfFormat) > 0)
-                    {
-                        $buttonCaption= dolibarr_get_const($db, "AARLABEL_PDF_".$i."_NAME");
-                        if (!isset($buttonCaption) || strlen($buttonCaption) ==0)
-                        {
-                            $buttonCaption= $pdfFormat;
-                        }
-                        echo "<a href='$urlPart1&type=labels&context=$action&format=$i' target='_blank' class='butAction'>$buttonCaption</a>";
-                    }
-                }
-		echo "<a href='$urlPart1&type=list&context=$action' target='_blank' class='butAction'>Liste</a>";
-            }
-            return 0; // Return OK
+		if (empty($parameters['sql']) || !aarlabelUserCanExport($user)) {
+			return 0;
+		}
+
+		$exportKey = uniqid("aarlabel_");
+		$_SESSION[$exportKey] = base64_encode($parameters['sql']);
+		$context = (string) $action;
+		$urlPart1 = dol_buildpath('/aarlabel/lib/export.php', 1).'?exportKey='.urlencode($exportKey).'&context='.urlencode($context);
+		dol_syslog("aarlabel printFieldListFooter context=".(isset($parameters['context']) ? $parameters['context'] : '')." action=".$context, LOG_DEBUG);
+
+		$out = 'Export als <a href="'.dol_escape_htmltag($urlPart1.'&type=xlsx').'" target="_blank" class="butAction">Excel</a>';
+		for ($i = 1; $i < AARLABEL_MAX_FORMATS; $i++) {
+			$pdfFormat = aarlabelGetConf("AARLABEL_PDF_".$i."_FORMAT");
+			if ($pdfFormat !== '') {
+				$buttonCaption = aarlabelGetConf("AARLABEL_PDF_".$i."_NAME");
+				if ($buttonCaption === '') {
+					$buttonCaption = $pdfFormat;
+				}
+				$out .= '<a href="'.dol_escape_htmltag($urlPart1.'&type=labels&format='.$i).'" target="_blank" class="butAction">'.dol_escape_htmltag($buttonCaption).'</a>';
+			}
+		}
+		$out .= '<a href="'.dol_escape_htmltag($urlPart1.'&type=list').'" target="_blank" class="butAction">Liste</a>';
+
+		// Printed directly (as before): the buttons appear right after the list table footer
+		echo $out;
+
+		return 0; // Return OK
 	}
-        
+
 	/**
-	 * Overloading the doActions function : replacing the parent's function with the one below
+	 * Add fields to the SELECT of the member list (printFieldListSelect hook)
 	 *
-	 * @param   array()         $parameters     Hook metadatas (context, etc...)
-	 * @param   CommonObject    &$object        The object to process (an invoice if you are in invoice module, a propale in propale's module, etc...)
-	 * @param   string          &$action        Current action (if set). Generally create or edit or null
+	 * The member list appends $hookmanager->resPrint right after its own fields,
+	 * so the string must start with a comma (Dolibarr 15 strips a leading comma,
+	 * Dolibarr 16+ appends it as is, both work).
+	 *
+	 * @param   array           $parameters     Hook metadatas (context, etc...)
+	 * @param   CommonObject    $object         The object to process
+	 * @param   string          $action         Current action (if set). Generally create or edit or null
 	 * @param   HookManager     $hookmanager    Hook manager propagated to allow calling another hook
 	 * @return  int                             < 0 on error, 0 on success, 1 to replace standard code
 	 */
-	function printFieldListSelect($parameters, &$object, &$action, $hookmanager)
+	public function printFieldListSelect($parameters, &$object, &$action, $hookmanager)
 	{
-		$error = 0; // Error counter
-		$myvalue = 'OK'; // A result value
- 
-//		print_r($parameters);
-//		echo "action: " . $action;
-//		print_r($object);
- 
-		if (in_array('somecontext', explode(':', $parameters['context'])))
-		{
-		  // do something only for the context 'somecontext'
+		$contexts = explode(':', isset($parameters['context']) ? $parameters['context'] : '');
+		if (in_array('memberlist', $contexts)) {
+			$this->resprints = ", d.civility as civility, (SELECT cv.label FROM ".MAIN_DB_PREFIX."c_civility as cv WHERE cv.code = d.civility) as civility_label";
+			$this->resprints .= ", (SELECT concat(left(cc.code, 1), '-') FROM ".MAIN_DB_PREFIX."c_country as cc WHERE cc.rowid = d.country AND d.country != 6) as country_code";
 		}
- 
-		if (! $error)
-		{
-			$this->results = array('myreturn' => $myvalue);
-                        if ($this->endswith($parameters['context'], "memberlist:main"))
-                        {
-                            $this->resprints = ', civility, (select label from llx_c_civility where code=civility) as civility_label';
-                            $this->resprints .= ", (select concat(left(code,1),'-') from llx_c_country where rowid=country and country != 6) as country_code";
-                        }
-			return 0; // or return 1 to replace standard code
-		}
-		else
-		{
-			$this->errors[] = 'Error message';
-			return -1;
-		}
-	}        
-        
-    function endswith($string, $test) {
-        $strlen = strlen($string);
-        $testlen = strlen($test);
-        if ($testlen > $strlen) return false;
-        return substr_compare($string, $test, $strlen - $testlen, $testlen) === 0;
-    }
-
+		return 0;
+	}
 }

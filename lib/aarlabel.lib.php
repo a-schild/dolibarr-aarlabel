@@ -26,6 +26,8 @@
 function aarlabelAdminPrepareHead()
 {
 	global $langs, $conf;
+
+	$object = null; // No object on the module setup pages (needed by complete_head_from_modules)
         
 	$langs->load("aarlabel@aarlabel");
 
@@ -54,3 +56,56 @@ function aarlabelAdminPrepareHead()
 	return $head;
 }
 
+/**
+ * Number of PDF label formats that can be configured (formats 1 .. AARLABEL_MAX_FORMATS - 1)
+ */
+if (!defined('AARLABEL_MAX_FORMATS')) {
+	define('AARLABEL_MAX_FORMATS', 7);
+}
+
+/**
+ * Read a module setting of the current entity.
+ * getDolGlobalString() exists in Dolibarr 15 and later and always returns a string.
+ *
+ * @param	string	$name	Name of the constant
+ * @return	string			Value, '' when not set
+ */
+function aarlabelGetConf($name)
+{
+	return getDolGlobalString($name);
+}
+
+/**
+ * Check if the given user may use the aarlabel exports.
+ * User::hasRight() exists in Dolibarr 15 and later.
+ *
+ * @param	User	$user	User to check
+ * @return	bool
+ */
+function aarlabelUserCanExport($user)
+{
+	if (!is_object($user)) {
+		return false;
+	}
+	return (bool) $user->hasRight('aarlabel', 'Export', 'Export');
+}
+
+/**
+ * Split a layout definition (one field definition per line) into its lines.
+ * Handles \r\n / \r line endings (values saved by older versions from a textarea)
+ * and drops empty lines.
+ *
+ * @param	string	$layout		Layout definition
+ * @return	string[]			Field definitions
+ */
+function aarlabelSplitLayout($layout)
+{
+	$retVal = array();
+	foreach (preg_split('/\r\n|\r|\n/', (string) $layout) as $line) {
+		$line = trim($line);
+		if ($line !== '') {
+			$retVal[] = $line;
+		}
+	}
+	return $retVal;
+}
