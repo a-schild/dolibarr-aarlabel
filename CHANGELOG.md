@@ -5,8 +5,9 @@
 Compatibility release for Dolibarr 21 to 24 and PHP 8.x. Still runs on
 Dolibarr 15 with PHP 7.4.
 
-- PHP 8: fixed the fatal parse error in `lib/xlsxwriter.class.php`
-  (`$value{0}` string offsets).
+- Removed the unused bundled PHP_XLSXWriter (`lib/xlsxwriter.class.php`,
+  `lib/Xlsxoutput.php`). It did not parse on PHP 8 (`$value{0}` string
+  offsets); the Excel export uses Dolibarr's PhpSpreadsheet.
 - PHP 8: the PDF label class used a PHP 4 style constructor, which PHP 8
   does not call any more, so label PDFs were created with wrong page
   settings. It is now `__construct()`.
