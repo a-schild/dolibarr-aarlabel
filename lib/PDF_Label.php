@@ -76,8 +76,8 @@ class PDF_Label extends TCPDI {
         '3651' => array('paper-size'=>'A4',        'metric'=>'mm',    'marginLeft'=>0,        'marginTop'=>2,          'NX'=>4,    'NY'=>10,    'SpaceX'=>0,        'SpaceY'=>0,    'width'=>52.5,      'height'=>29.7,      'font-size'=>8)
     );
 
-    // Constructor
-    function PDF_Label($format, $unit='mm', $posX=1, $posY=1, $waterMarkPDF= null) {
+    // Constructor (PHP 4 style constructors named like the class are no longer called on PHP 8)
+    public function __construct($format, $unit='mm', $posX=1, $posY=1, $waterMarkPDF= null) {
         if (is_array($format)) {
             // Custom format
             $Tformat = $format;
@@ -135,8 +135,9 @@ class PDF_Label extends TCPDI {
 
     function setPaddings($paddingX, $paddingY)
     {
-        $this->_PaddingX       = $this->_Convert_Metric($paddingX, 'mm');
-        $this->_PaddingY       = $this->_Convert_Metric($paddingY, 'mm');
+        // Settings are strings, empty means 0 (on PHP 8 '' in arithmetic throws a TypeError)
+        $this->_PaddingX       = $this->_Convert_Metric((float) $paddingX, 'mm');
+        $this->_PaddingY       = $this->_Convert_Metric((float) $paddingY, 'mm');
     }
     
     // convert units (in to mm, mm to in)

@@ -18,13 +18,14 @@ class Labelsoutput implements Outputdocument
     public function __construct($exportFormat)
     {
         global $db;
+        $exportFormat= (int) $exportFormat;
         $this->exportFormat= $exportFormat;
-        $this->labelFormat= dolibarr_get_const($db, "AARLABEL_PDF_".$exportFormat."_FORMAT");
-        $this->waterMark= dolibarr_get_const($db, "AARLABEL_PDF_".$exportFormat."_WATERMARK");
-        $this->paddingX= dolibarr_get_const($db, "AARLABEL_PDF_".$exportFormat."_PADDING_LEFT");
-        $this->paddingY= dolibarr_get_const($db, "AARLABEL_PDF_".$exportFormat."_PADDING_TOP");
-        $this->labelLayout = dolibarr_get_const($db, "AARLABEL_PDF_".$exportFormat."_LAYOUT");
-        if ($this->labelLayout == null)
+        $this->labelFormat= aarlabelGetConf("AARLABEL_PDF_".$exportFormat."_FORMAT");
+        $this->waterMark= aarlabelGetConf("AARLABEL_PDF_".$exportFormat."_WATERMARK");
+        $this->paddingX= aarlabelGetConf("AARLABEL_PDF_".$exportFormat."_PADDING_LEFT");
+        $this->paddingY= aarlabelGetConf("AARLABEL_PDF_".$exportFormat."_PADDING_TOP");
+        $this->labelLayout = aarlabelGetConf("AARLABEL_PDF_".$exportFormat."_LAYOUT");
+        if ($this->labelLayout === '')
         {
             $this->labelLayout= "name:Name\naddress\nzip+town:PLZ Ort";
         }
@@ -42,9 +43,10 @@ class Labelsoutput implements Outputdocument
         // $pdf = new PDF_Label(array('paper-size'=>'A4', 'metric'=>'mm', 'marginLeft'=>1, 'marginTop'=>1, 'NX'=>2, 'NY'=>7, 'SpaceX'=>0, 'SpaceY'=>0, 'width'=>99, 'height'=>38, 'font-size'=>14));
 
         $pdfTemplate= NULL;
-        if (strlen($this->waterMark) > 0)
+        if (strlen((string) $this->waterMark) > 0)
         {
-            $pdfTemplate= DOL_DATA_ROOT . '/aarlabel/' .$this->waterMark;
+            // Only a file name / relative path below DOL_DATA_ROOT/aarlabel is allowed
+            $pdfTemplate= DOL_DATA_ROOT . '/aarlabel/' .str_replace(array('../', '..\\'), '', $this->waterMark);
             if (!is_readable($pdfTemplate))
             {
                 dol_syslog("Missing aarlabel template file <".$pdfTemplate.">", LOG_ERR);

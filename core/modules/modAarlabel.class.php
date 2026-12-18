@@ -61,13 +61,10 @@ class modAarlabel extends DolibarrModules
 		// (where XXX is value of numeric property 'numero' of module)
 		$this->description = "Label printing solution Aarlabel";
 		// Possible values for version are: 'development', 'experimental' or version
-		$this->version = '4.0.*';
+		$this->version = '5.0.0';
 		// Key used in llx_const table to save module status enabled/disabled
 		// (where MYMODULE is value of property name of module in uppercase)
 		$this->const_name = 'MAIN_MODULE_' . strtoupper($this->name);
-		// Where to store the module in setup page
-		// (0=common,1=interface,2=others,3=very specific)
-		$this->special = 0;
 		// Name of image file used for this module.
 		// If file is in theme/yourtheme/img directory under name object_pictovalue.png
 		// use this->picto='pictovalue'
@@ -136,9 +133,9 @@ class modAarlabel extends DolibarrModules
 		// List of modules id this module is in conflict with
 		$this->conflictwith = array();
 		// Minimum version of PHP required by module
-		$this->phpmin = array(5, 3);
+		$this->phpmin = array(7, 4);
 		// Minimum version of Dolibarr required by module
-		$this->need_dolibarr_version = array(4, 0);
+		$this->need_dolibarr_version = array(15, 0);
 		// Language files list (langfiles@aarlabel)
 		$this->langfiles = array("aarlabel@aarlabel");
 		// Constants

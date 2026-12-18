@@ -26,6 +26,7 @@ class PHPExceloutput implements Outputdocument
         //$writer->save('hello world.xlsx');        
         $writer->save('php://output');
         // $this->SaveViaTempFile($objWriter);
+        return '';
     }
     
     public function startDocument()
@@ -57,13 +58,26 @@ class PHPExceloutput implements Outputdocument
     {
 
     }
+
+    /**
+     * Next spreadsheet column name (A, B, ..., Z, AA, AB, ...)
+     * Avoids $col++ on strings (soft-deprecated since PHP 8.3, see str_increment())
+     *
+     * @param  string $col Column name
+     * @return string
+     */
+    private static function nextColumn($col)
+    {
+        return \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::columnIndexFromString($col) + 1);
+    }
     
     public function writeHeader($headerNames)
     {
         $col= 'A';
         foreach ($headerNames as $key)
         {
-            $this->spreadsheet->getActiveSheet()->SetCellValue($col++.$this->currRow, $key);
+            $this->spreadsheet->getActiveSheet()->setCellValue($col.$this->currRow, $key);
+            $col= self::nextColumn($col);
         }
         $this->currRow++;
     }
@@ -73,14 +87,11 @@ class PHPExceloutput implements Outputdocument
         $col= 'A';
         foreach ($dataValues as $f)
         {
-            if (is_null($f))
+            if (!is_null($f))
             {
-                $col++;
+                $this->spreadsheet->getActiveSheet()->setCellValue($col.$this->currRow, $f);
             }
-            else
-            {
-                $this->spreadsheet->getActiveSheet()->SetCellValue($col++.$this->currRow, $f);
-            }
+            $col= self::nextColumn($col);
         }
         $this->currRow++;
     }

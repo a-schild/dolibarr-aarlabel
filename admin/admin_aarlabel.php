@@ -17,10 +17,9 @@
  */
 
 /**
- * 	\file		admin/aarlabel.php
+ * 	\file		admin/admin_aarlabel.php
  * 	\ingroup	aarlabel
- * 	\brief		This file is an example module setup page
- * 				Put some comments here
+ * 	\brief		Setup page of the aarlabel module (PDF label formats)
  */
 // Dolibarr environment
 $res = @include "../../main.inc.php"; // From htdocs directory
@@ -28,12 +27,11 @@ if (! $res) {
 	$res = @include "../../../main.inc.php"; // From "custom" directory
 }
 
-global $langs, $user;
+global $langs, $user, $db, $conf;
 
 // Libraries
 require_once DOL_DOCUMENT_ROOT . "/core/lib/admin.lib.php";
 require_once '../lib/aarlabel.lib.php';
-//require_once "../class/myclass.class.php";
 // Translations
 $langs->load("aarlabel@aarlabel");
 
@@ -42,13 +40,48 @@ if (! $user->admin) {
 	accessforbidden();
 }
 
+// Settings of one PDF label format: request field => constant suffix
+$aarlabelFields = array(
+	'name'        => 'NAME',
+	'format'      => 'FORMAT',
+	'watermark'   => 'WATERMARK',
+	'paddingleft' => 'PADDING_LEFT',
+	'paddingtop'  => 'PADDING_TOP',
+	'layout'      => 'LAYOUT',
+);
+
 // Parameters
-$action = GETPOST('action', 'alpha');
+$action = GETPOST('action', 'aZ09');
+$formatNo = GETPOSTINT('format_no');
 
 /*
  * Actions
+ * Forms are POSTed with a CSRF token (newToken()), main.inc.php checks it.
  */
-$MAX_AARLABELS_FORMATS= 7;
+if ($action == 'update' && $formatNo >= 1 && $formatNo < AARLABEL_MAX_FORMATS) {
+	$error = 0;
+	foreach ($aarlabelFields as $field => $suffix) {
+		if (!GETPOSTISSET($field)) {
+			continue;
+		}
+		$value = GETPOST($field, 'alphanohtml');
+		if ($field == 'layout') {
+			// Normalize line endings of the textarea, export.php splits on "\n"
+			$value = str_replace(array("\r\n", "\r"), "\n", $value);
+		}
+		$result = dolibarr_set_const($db, "AARLABEL_PDF_".$formatNo."_".$suffix, $value, 'chaine', 0, '', $conf->entity);
+		if ($result < 0) {
+			$error++;
+		}
+	}
+	if ($error) {
+		setEventMessages($langs->trans("Error"), null, 'errors');
+	} else {
+		setEventMessages($langs->trans("SetupSaved"), null, 'mesgs');
+	}
+	header("Location: ".$_SERVER["PHP_SELF"]);
+	exit;
+}
 
 
 /*
@@ -60,11 +93,11 @@ llxHeader('', $langs->trans($page_name));
 // Subheader
 $linkback = '<a href="' . DOL_URL_ROOT . '/admin/modules.php">'
 	. $langs->trans("BackToModuleList") . '</a>';
-print_fiche_titre($langs->trans($page_name), $linkback);
+print load_fiche_titre($langs->trans($page_name), $linkback);
 
 // Configuration header
 $head = aarlabelAdminPrepareHead();
-dol_fiche_head(
+print dol_get_fiche_head(
 	$head,
 	'settings',
 	$langs->trans("Module112000Name"),
@@ -74,141 +107,61 @@ dol_fiche_head(
 
 // Setup page goes here
 echo $langs->trans("AarlabelSetupPage");
-$requestedAction= $_POST["action"];
 
-for ($i = 1; $i < $MAX_AARLABELS_FORMATS ; $i++)
+/**
+ * Print one table row with a text input
+ *
+ * @param	string	$label		Label of the row
+ * @param	string	$name		Field name
+ * @param	string	$value		Current value
+ * @param	int		$size		Input size
+ * @return	void
+ */
+function aarlabelPrintInputRow($label, $name, $value, $size)
 {
-    if ($requestedAction == ('pdf'.$i.'name') && isset($_POST["value"])) {
-            dolibarr_set_const($db, "AARLABEL_PDF_".$i."_NAME", $_POST["value"],'chaine',0,'',$conf->entity);
-    }
-    else if ($requestedAction == ('pdf'.$i.'format') && isset($_POST["value"])) {
-            dolibarr_set_const($db, "AARLABEL_PDF_".$i."_FORMAT", $_POST["value"],'chaine',0,'',$conf->entity);
-    }
-    else if ($requestedAction == ('pdf'.$i.'watermark') && isset($_POST["value"])) {
-            dolibarr_set_const($db, "AARLABEL_PDF_".$i."_WATERMARK", $_POST["value"],'chaine',0,'',$conf->entity);
-    }
-    elseif ($requestedAction == ('pdf'.$i.'paddingleft') && isset($_POST["value"])) {
-            dolibarr_set_const($db, "AARLABEL_PDF_".$i."_PADDING_LEFT", $_POST["value"],'chaine',0,'',$conf->entity);
-    }
-    elseif ($requestedAction == ('pdf'.$i.'paddingtop') && isset($_POST["value"])) {
-            dolibarr_set_const($db, "AARLABEL_PDF_".$i."_PADDING_TOP", $_POST["value"],'chaine',0,'',$conf->entity);
-    }
-    elseif ($requestedAction == ('pdf'.$i.'layout') && isset($_POST["value"])) {
-            dolibarr_set_const($db, "AARLABEL_PDF_".$i."_LAYOUT", $_POST["value"],'chaine',0,'',$conf->entity);
-    }
+	print '<tr class="oddeven">';
+	print '<td>'.$label.'</td>';
+	print '<td><input size="'.((int) $size).'" type="text" class="flat" name="'.$name.'" value="'.dol_escape_htmltag($value).'"></td>';
+	print '</tr>';
 }
 
-/*
- * Affiche page
- */
+for ($i = 1; $i < AARLABEL_MAX_FORMATS; $i++) {
+	print '<form method="post" action="'.dol_escape_htmltag($_SERVER["PHP_SELF"]).'">';
+	print '<input type="hidden" name="token" value="'.newToken().'">';
+	print '<input type="hidden" name="action" value="update">';
+	print '<input type="hidden" name="format_no" value="'.$i.'">';
 
-$html = new Form($db);
-$var = true;
-/*
- * Formulaire parametres divers
- */
+	print '<table class="noborder centpercent">';
+	print '<tr class="liste_titre">';
+	print '<td>'.$langs->trans("AarLabelsPDFFormats").' '.$i.'</td>';
+	print '<td>'.$langs->trans("Value").'</td>';
+	print "</tr>\n";
 
+	aarlabelPrintInputRow('Caption button', 'name', aarlabelGetConf("AARLABEL_PDF_".$i."_NAME"), 30);
+	aarlabelPrintInputRow('Label format', 'format', aarlabelGetConf("AARLABEL_PDF_".$i."_FORMAT"), 8);
+	aarlabelPrintInputRow('PDF watermark file (Must be a pdf document in the documents directory aarlabel/)', 'watermark', aarlabelGetConf("AARLABEL_PDF_".$i."_WATERMARK"), 30);
+	aarlabelPrintInputRow('PDF padding left on label in mm', 'paddingleft', aarlabelGetConf("AARLABEL_PDF_".$i."_PADDING_LEFT"), 30);
+	aarlabelPrintInputRow('PDF padding top on label in mm', 'paddingtop', aarlabelGetConf("AARLABEL_PDF_".$i."_PADDING_TOP"), 30);
 
-$var=!$var;
+	// PDF Layout
+	print '<tr class="oddeven">';
+	print '<td>PDF layout<br><br>';
+	print 'Enter each line definition in a new line<br>';
+	print 'Before the : enter the field(s) concated with +<br>the value after the : is not used for PDF exports<br>';
+	print '<br>Default value when empty:';
+	print '<pre>name:Name<br>';
+	print 'address<br>';
+	print 'zip+town:PLZ Ort</pre><br>';
+	print '</td>';
+	print '<td><textarea class="flat" name="layout" cols="80" rows="10">';
+	print dol_escape_htmltag(aarlabelGetConf("AARLABEL_PDF_".$i."_LAYOUT"), 0, 1);
+	print '</textarea></td>';
+	print '</tr>';
 
-for ($i = 1; $i < $MAX_AARLABELS_FORMATS ; $i++)
-{
-
-    print '<table class="noborder" width="100%">';
-    print '<tr class="liste_titre">';
-    print "<td>".$langs->trans("AarLabelsPDFFormats")." $i</td>\n";
-    print '<td>'.$langs->trans("Value").'</td>';
-    print '<td >'.$langs->trans("Action").'</td>';
-    print "</tr>\n";
-
-    //PDF Name
-    print "<form method=\"post\" action=\"admin_aarlabel.php\">";
-    print '<input type="hidden" name="token" value="'.$_SESSION['newtoken'].'">';
-    print "<input type=\"hidden\" name=\"action\" value=\"pdf".$i."name\">";
-    print "<tr ".$bc[$var].">";
-    print '<td>Caption button</td>';
-    print "<td ><input size=\"30\" type=\"text\" class=\"flat\" name=\"value\" value=\"";
-    print dolibarr_get_const($db, "AARLABEL_PDF_".$i."_NAME");
-    print "\"></td>";
-    print '<td ><input type="submit" class="button" value="'.$langs->trans("Modify").'"></td>';
-    print '</tr>';
-    print '</form>';
-    
-    //PDF format
-    print "<form method=\"post\" action=\"admin_aarlabel.php\">";
-    print '<input type="hidden" name="token" value="'.$_SESSION['newtoken'].'">';
-    print "<input type=\"hidden\" name=\"action\" value=\"pdf".$i."format\">";
-    print "<tr ".$bc[$var].">";
-    print '<td>Label format</td>';
-    print "<td ><input size=\"8\" type=\"text\" class=\"flat\" name=\"value\" value=\"";
-    print dolibarr_get_const($db, "AARLABEL_PDF_".$i."_FORMAT");
-    print "\"></td>";
-    print '<td ><input type="submit" class="button" value="'.$langs->trans("Modify").'"></td>';
-    print '</tr>';
-    print '</form>';
-
-    
-    //PDF Watermark
-    print "<form method=\"post\" action=\"admin_aarlabel.php\">";
-    print '<input type="hidden" name="token" value="'.$_SESSION['newtoken'].'">';
-    print "<input type=\"hidden\" name=\"action\" value=\"pdf".$i."watermark\">";
-    print "<tr ".$bc[$var].">";
-    print '<td>PDF watermark file (Must be a pdf document)</td>';
-    print "<td ><input size=\"30\" type=\"text\" class=\"flat\" name=\"value\" value=\"";
-    print dolibarr_get_const($db, "AARLABEL_PDF_".$i."_WATERMARK");
-    print "\"></td>";
-    print '<td ><input type="submit" class="button" value="'.$langs->trans("Modify").'"></td>';
-    print '</tr>';
-    print '</form>';
-
-
-    //PDF padding left
-    print "<form method=\"post\" action=\"admin_aarlabel.php\">";
-    print '<input type="hidden" name="token" value="'.$_SESSION['newtoken'].'">';
-    print "<input type=\"hidden\" name=\"action\" value=\"pdf".$i."paddingleft\">";
-    print "<tr ".$bc[$var].">";
-    print '<td>PDF padding left on label in mm</td>';
-    print "<td ><input size=\"30\" type=\"text\" class=\"flat\" name=\"value\" value=\"";
-    print dolibarr_get_const($db, "AARLABEL_PDF_".$i."_PADDING_LEFT");
-    print "\"></td>";
-    print '<td ><input type="submit" class="button" value="'.$langs->trans("Modify").'"></td>';
-    print '</tr>';
-    print '</form>';
-    
-    //PDF padding top
-    print "<form method=\"post\" action=\"admin_aarlabel.php\">";
-    print '<input type="hidden" name="token" value="'.$_SESSION['newtoken'].'">';
-    print "<input type=\"hidden\" name=\"action\" value=\"pdf".$i."paddingtop\">";
-    print "<tr ".$bc[$var].">";
-    print '<td>PDF padding top on label in mm</td>';
-    print "<td ><input size=\"30\" type=\"text\" class=\"flat\" name=\"value\" value=\"";
-    print dolibarr_get_const($db, "AARLABEL_PDF_".$i."_PADDING_TOP");
-    print "\"></td>";
-    print '<td ><input type="submit" class="button" value="'.$langs->trans("Modify").'"></td>';
-    print '</tr>';
-    print '</form>';
-
-    //PDF Layout
-    print "<form method=\"post\" action=\"admin_aarlabel.php\">";
-    print '<input type="hidden" name="token" value="'.$_SESSION['newtoken'].'">';
-    print "<input type=\"hidden\" name=\"action\" value=\"pdf".$i."layout\">";
-    print "<tr ".$bc[$var].">";
-    print '<td>PDF layout<br><br>';
-    print 'Enter each line definition in a new line<br>';
-    print 'Before the : enter the field(s) concated with +<br>the value after the : is not used for PDF exports<br>';
-    print '<br>Default value when empty:';
-    print '<pre>name:Name<br>';
-    print 'address<br>';
-    print 'zip+town:PLZ Ort</pre><br>';
-    print '</td>';
-    print "<td ><textarea class=\"flat\" name=\"value\" cols=\"80\" rows=\"10\" wrap=\"hard\">";
-    print dolibarr_get_const($db, "AARLABEL_PDF_".$i."_LAYOUT");
-    print "</textarea></td>";
-    print '<td ><input type="submit" class="button" value="'.$langs->trans("Modify").'"></td>';
-    print '</tr>';
-    print '</form>';
-    
-    print '</table>';
+	print '</table>';
+	print '<div class="center"><input type="submit" class="button button-save" value="'.dol_escape_htmltag($langs->trans("Modify")).'"></div>';
+	print '</form>';
+	print '<br>';
 }
 
 
@@ -228,5 +181,6 @@ print '<li>Avery 8600</li>';
 print '</ul>';
 print "Leave the format field empty if you don't wish to use that PDF format<br>";
 // Page end
-dol_fiche_end();
+print dol_get_fiche_end();
 llxFooter();
+$db->close();
